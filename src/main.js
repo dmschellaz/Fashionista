@@ -13,7 +13,7 @@ import { Runway } from './runway.js';
 import { Input } from './input.js';
 import { state, load, save, capacity, resetSave } from './state.js';
 import { ITEMS, lootFor } from './data.js';
-import { unlockAudio, sfx, setMuted, audio } from './audio.js';
+import { unlockAudio, sfx, setMuted, audio, setMusicTrack, TRACKS } from './audio.js';
 import { $, toast, swatch, bagCounts, openPanel, closePanel, esc } from './ui.js';
 import { rbox, mat, mesh, pick, rand, damp } from './util.js';
 
@@ -97,6 +97,20 @@ $('#bagbtn').onclick = () => {
   `, game.mode === 'town' ? 'side bag' : 'side bag');
   $('#panel [data-close]').onclick = () => { sfx('tap'); closePanel(); };
 };
+function showMusic() {
+  const i = state.music;
+  $('#musicbtn').classList.toggle('off', i < 0);
+  $('#musicbtn b').textContent = i < 0 ? 'Off' : String(i + 1);
+}
+$('#musicbtn').onclick = () => {
+  unlockAudio();
+  state.music = state.music >= TRACKS.length - 1 ? -1 : state.music + 1;
+  save();
+  if (game.mode !== 'runway') setMusicTrack(state.music);
+  showMusic();
+  toast(state.music < 0 ? '<b>Music off</b>' : `<b>♪ ${esc(TRACKS[state.music].name)}</b><br>Song ${state.music + 1} of ${TRACKS.length}`, 1800);
+};
+showMusic();
 $('#sound').onclick = () => { unlockAudio(); setMuted(!audio.muted); $('#sound').classList.toggle('off', audio.muted); };
 
 // ---------- moving between places ----------
@@ -163,9 +177,15 @@ let nearSpot = null;
 let fliers = [];
 const NEIGHBOURS = ['Mrs. Rivera', 'Grandpa Joe', 'Ms. Kim', 'Mr. Patel', 'Auntie Rose', 'Mr. Bloom', 'Mrs. Okafor', 'Ms. Lane'];
 
-function give(ids, from) {
+let fullWarned = false;
+function give(ids, from, { quiet = false } = {}) {
   const space = capacity() - state.bag.length;
-  if (space <= 0) { sfx('nope'); toast(`<b>Your ${state.wagon ? 'wagon' : 'backpack'} is full!</b><br>Take your things to the Workshop.`); return false; }
+  if (space <= 0) {
+    // one quick sound and message, not a repeating alarm while she stands on something
+    if (!fullWarned && !quiet) { fullWarned = true; sfx('nope'); toast(`<b>Your ${state.wagon ? 'wagon' : 'backpack'} is full!</b><br>Take your things to the Workshop.`); }
+    return false;
+  }
+  fullWarned = false;
   ids = ids.slice(0, space);
   ids.forEach((id, i) => {
     state.bag.push(id);
@@ -335,6 +355,8 @@ function startTitle() {
 }
 $('#play').onclick = () => {
   unlockAudio(); sfx('fanfare');
+  setMusicTrack(state.music ?? 0);
+  showMusic();
   const n = $('#nameinput').value.trim().slice(0, 16);
   if (n) state.name = n;
   const fresh = !state.started;

@@ -14,6 +14,7 @@ export const state = {
   best: 0,
   goals: { found: 0, sewn: 0, shows: 0, bought: 0 },
   started: false,
+  music: 0,          // -1 off, 0..3 background track
 };
 
 export const capacity = () => (state.wagon ? WAGON_SIZE : BACKPACK_SIZE);
