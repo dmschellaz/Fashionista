@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#ffe9f2" />
+  <title>Fashionista</title>
+  <meta name="claude:search" content="Fashionista is a 3D dress-up and fashion design game for kids that runs in the browser. Walk a girl around a pastel town to find fabric and trims in bins and closets, sew outfits in a workshop, shop for supplies, and strut them on a glowing night runway for animal judges. Touch controls for iPad." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
+</head>
+<body data-mode="title">
+  <canvas id="c"></canvas>
+
+  <div id="loading"><div class="logo">Fashionista</div><div class="bar"><i></i></div></div>
+
+  <section id="title">
+    <div class="tcard">
+      <div class="logo">Fashionista</div>
+      <p>Find treasures around town, sew amazing outfits, and shine on the runway.</p>
+      <label for="nameinput">Your designer's name</label>
+      <input id="nameinput" maxlength="16" autocomplete="off" spellcheck="false" />
+      <button id="play" class="big">Play</button>
+      <button id="newgame" class="ghost" hidden>Start over</button>
+    </div>
+  </section>
+
+  <div id="hud" hidden>
+    <div class="pill me"><span class="avatar"></span><b id="name"></b><span class="coin">✦</span><b id="money">0</b></div>
+    <div id="goal" class="pill goal"><i></i><span></span></div>
+    <div class="tr">
+      <button id="sound" class="round" aria-label="Sound on or off"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="w" d="M16 8c1.5 1.2 1.5 6.8 0 8M19 5c3 2.5 3 11.5 0 14"/></svg></button>
+      <button id="bagbtn" class="pill bag" aria-label="Open backpack"><svg viewBox="0 0 24 24"><path d="M7 8a5 5 0 0110 0v12H7z"/><path d="M9 8a3 3 0 016 0M9 14h6"/></svg><b id="bagcount">0/12</b></button>
+    </div>
+    <button id="action"><span>Search</span></button>
+    <div class="hint">Drag the left side to walk · drag the right side to look around</div>
+  </div>
+
+  <div id="stick"><div id="knob"></div></div>
+  <div id="panel" class="panel"></div>
+  <div id="toast"></div>
+  <div id="fade"></div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

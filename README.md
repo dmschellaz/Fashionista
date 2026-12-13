@@ -1,0 +1,34 @@
+# Fashionista
+
+A 3D fashion design game for the browser, made for playing on an iPad.
+
+Walk around a pastel town, find fabric and trims in recycling bins, neighbours' closets and little bundles on the ground, carry them in your backpack (or a wagon), then sew and glue outfits in the Workshop. Buy special fabric and ribbon at Button Box with sparkles, and show your look on the Starlight Runway at night, where three animal judges hold up score cards.
+
+## Play
+
+- **iPad / touch:** drag on the left half of the screen to walk, drag on the right half to look around, pinch to zoom, tap the big pink button to search or go inside.
+- **Keyboard:** WASD or arrow keys to walk, Space or E to use, mouse drag to look around.
+
+Progress is saved in the browser automatically.
+
+## Develop
+
+```bash
+npm install
+npm run dev      # local server, open the printed address on a laptop or iPad on the same Wi-Fi
+npm run build    # makes one self-contained dist/index.html
+```
+
+Built with [Three.js](https://threejs.org/) and Vite. Everything (characters, buildings, fabrics, sounds) is generated in code, so there are no image or audio files.
+
+## Where things live
+
+| File | What it does |
+| --- | --- |
+| `src/main.js` | Renderer, game loop, town gameplay, HUD, moving between places |
+| `src/girl.js` | The character, her clothes and animations |
+| `src/town.js` | The town: buildings, bins, closets, trees, fountain, collisions |
+| `src/workshop.js` | Workshop room and the make-something flow |
+| `src/store.js` | Button Box shop |
+| `src/runway.js` | Night runway show, judges and scoring |
+| `src/data.js` | Materials, clothes, store prices and judges (easy place to add more) |
