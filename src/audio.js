@@ -1,5 +1,5 @@
 // Tiny synthesized sound effects and a runway beat. No audio files needed.
-let ctx, master, musicGain, musicTimer;
+let ctx, master, musicGain;
 export const audio = { muted: false };
 
 export function unlockAudio() {
@@ -58,26 +58,107 @@ export function sfx(name) {
   }
 }
 
-// Simple four-on-the-floor runway groove.
-export function music(on) {
+// ---------- background music: four looping tracks made from synth notes ----------
+const mf = (m) => 440 * Math.pow(2, (m - 69) / 12);
+const _ = 0;
+// Each track: 4 bars of 8 eighth-note steps. chords are MIDI notes per bar, melody is one MIDI note (or 0) per step.
+export const TRACKS = [
+  {
+    name: 'Sunny Stroll', bpm: 104, lead: 'bell', arp: 'pluck', drums: 'light',
+    chords: [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]],
+    melody: [72, _, 76, _, 79, _, 76, 74, 72, _, 69, _, 72, _, _, _, 69, _, 72, _, 77, _, 76, 74, 74, _, 71, _, 67, _, _, _],
+  },
+  {
+    name: 'Sparkle Pop', bpm: 122, lead: 'square', arp: 'stab', drums: 'pop',
+    chords: [[55, 59, 62], [50, 54, 57], [52, 55, 59], [48, 52, 55]],
+    melody: [79, 79, _, 81, 83, _, 81, 79, 78, _, 74, _, 78, 79, 81, _, 79, _, 76, 79, 83, _, 81, 79, 76, _, 79, _, 74, _, _, _],
+  },
+  {
+    name: 'Dreamy Clouds', bpm: 76, lead: 'bell', arp: 'pad', drums: 'none',
+    chords: [[53, 57, 60, 64], [50, 53, 57, 60], [46, 50, 53, 57], [48, 52, 55, 60]],
+    melody: [77, _, _, _, 76, _, 72, _, 74, _, _, _, 69, _, _, _, 70, _, _, _, 72, _, 74, _, 76, _, _, _, 72, _, _, _],
+  },
+  {
+    name: 'Runway Groove', bpm: 112, lead: 'square', arp: 'pluck', drums: 'four',
+    chords: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]],
+    melody: [76, _, 76, 74, 72, _, 69, _, _, 72, 72, _, 77, _, 76, _, 76, _, 79, _, 76, 74, 72, _, 74, _, 71, _, 67, _, 69, _],
+  },
+];
+
+let musicTrack = -1, musicStep = 0, nextNoteTime = 0, schedTimer = null, override = null;
+
+function inst(kind, f, t, dur, vol) {
+  const d = musicGain;
+  if (kind === 'bell') { tone(f, t, dur * 1.8, { type: 'sine', vol, dest: d }); tone(f * 2, t, dur, { type: 'sine', vol: vol * 0.25, dest: d }); }
+  else if (kind === 'square') tone(f, t, dur * 0.9, { type: 'square', vol: vol * 0.35, dest: d });
+  else if (kind === 'pluck') tone(f, t, dur * 0.8, { type: 'triangle', vol, dest: d });
+  else if (kind === 'stab') tone(f, t, dur * 0.5, { type: 'sawtooth', vol: vol * 0.3, dest: d });
+}
+
+function pad(notes, t, dur) {
   if (!ctx) return;
-  clearInterval(musicTimer);
-  musicGain.gain.setTargetAtTime(on ? 0.6 : 0, ctx.currentTime, 0.3);
-  if (!on) return;
-  const bpm = 112, beat = 60 / bpm;
-  const notes = [392, 494, 587, 494, 440, 523, 659, 523];
-  const bass = [98, 98, 110, 110, 87, 87, 98, 98];
-  let step = 0;
-  const tick = () => {
-    if (audio.muted) { step++; return; }
-    const t = ctx.currentTime + 0.05;
-    tone(120, t, 0.18, { type: 'sine', vol: 0.5, slide: 45, dest: musicGain });
-    if (step % 2) noise(t, 0.05, { freq: 8000, vol: 0.08, q: 0.7, dest: musicGain });
-    tone(notes[step % 8], t, beat * 0.45, { type: 'triangle', vol: 0.08, dest: musicGain });
-    tone(notes[step % 8] * 1.5, t + beat / 2, beat * 0.3, { type: 'sine', vol: 0.05, dest: musicGain });
-    tone(bass[step % 8], t, beat * 0.9, { type: 'sawtooth', vol: 0.05, dest: musicGain });
-    step++;
-  };
-  tick();
-  musicTimer = setInterval(tick, beat * 1000);
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + dur * 0.3); g.gain.linearRampToValueAtTime(0, t + dur);
+  f.connect(g); g.connect(musicGain);
+  for (const n of notes) for (const det of [-6, 6]) {
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mf(n); o.detune.value = det;
+    o.connect(f); o.start(t); o.stop(t + dur + 0.05);
+  }
+}
+
+function playStep(tr, step, t) {
+  const eighth = 60 / tr.bpm / 2;
+  const bar = Math.floor(step / 8) % 4, s = step % 8;
+  const chord = tr.chords[bar];
+  const m = tr.melody[step % 32];
+  if (m) inst(tr.lead, mf(m), t, eighth * 1.6, 0.11);
+  // bass on beats 1 and 3
+  if (s === 0 || s === 4) tone(mf(chord[0] - 12), t, eighth * 1.8, { type: 'sine', vol: 0.22, dest: musicGain });
+  if (tr.drums === 'four' && s % 2 === 1) tone(mf(chord[0] - 12), t, eighth * 0.8, { type: 'sine', vol: 0.12, dest: musicGain });
+  // harmony
+  if (tr.arp === 'pad') { if (s === 0) pad(chord, t, eighth * 8); }
+  else if (tr.arp === 'stab') { if (s % 2 === 1) chord.forEach((n) => inst('stab', mf(n), t, eighth, 0.07)); }
+  else inst('pluck', mf(chord[s % chord.length] + 12), t, eighth, 0.06);
+  // drums
+  const kick = () => tone(120, t, 0.16, { type: 'sine', vol: 0.4, slide: 45, dest: musicGain });
+  const hat = (v = 0.05) => noise(t, 0.04, { freq: 8000, vol: v, q: 0.7, dest: musicGain });
+  const snare = () => noise(t, 0.12, { freq: 1800, vol: 0.12, q: 0.8, dest: musicGain });
+  if (tr.drums === 'light') { if (s === 0 || s === 4) kick(); if (s % 2 === 1) hat(0.03); }
+  if (tr.drums === 'pop') { if (s % 2 === 0) kick(); if (s === 2 || s === 6) snare(); hat(0.03); }
+  if (tr.drums === 'four') { if (s % 2 === 0) kick(); if (s % 2 === 1) hat(0.06); if (s === 4) snare(); }
+}
+
+function scheduler() {
+  const idx = override ?? musicTrack;
+  if (!ctx || idx < 0) return;
+  const tr = TRACKS[idx];
+  const eighth = 60 / tr.bpm / 2;
+  if (nextNoteTime < ctx.currentTime) nextNoteTime = ctx.currentTime + 0.05;
+  while (nextNoteTime < ctx.currentTime + 0.2) {
+    playStep(tr, musicStep, nextNoteTime);
+    musicStep = (musicStep + 1) % 32;
+    nextNoteTime += eighth;
+  }
+}
+
+function restartMusic() {
+  if (!ctx) return;
+  clearInterval(schedTimer);
+  musicStep = 0;
+  nextNoteTime = ctx.currentTime + 0.1;
+  const on = (override ?? musicTrack) >= 0;
+  musicGain.gain.cancelScheduledValues(ctx.currentTime);
+  musicGain.gain.setTargetAtTime(on ? 0.55 : 0, ctx.currentTime, 0.2);
+  if (on) schedTimer = setInterval(scheduler, 25);
+}
+
+// -1 = music off, 0..3 = track
+export function setMusicTrack(i) { musicTrack = i; restartMusic(); }
+export function getMusicTrack() { return musicTrack; }
+
+// The runway always plays its own groove, then the chosen track comes back.
+export function music(on) {
+  override = on && musicTrack >= 0 ? 3 : null;
+  restartMusic();
 }

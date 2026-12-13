@@ -78,6 +78,11 @@ body[data-mode='runway'] #hud { display: none; }
 .round { width: 54px; height: 54px; border-radius: 50%; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 8px 24px -10px rgba(80, 40, 120, 0.35), inset 0 1px 0 #fff; display: grid; place-items: center; }
 .round svg, .bag svg { width: 26px; height: 26px; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .round.off .w { opacity: 0.15; }
+.music { padding: 8px 16px 8px 14px; min-height: 54px; min-width: 76px; }
+.music svg { width: 24px; height: 24px; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.music svg circle { fill: var(--pink2); }
+.music.off { opacity: 0.6; }
+.music.off svg circle { fill: none; }
 .bag { padding: 8px 18px 8px 14px; min-height: 54px; }
 .bag svg path:first-child { fill: var(--pink2); stroke: var(--ink); }
 .bag.full { background: #ffe1ec; animation: wiggle 0.5s 2; }

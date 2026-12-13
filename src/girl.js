@@ -117,7 +117,7 @@ export class Girl {
     hairCap.position.y = 0.205; hairCap.rotation.x = -0.62;
     head.add(hairCap);
     const back = sh(new THREE.Mesh(new THREE.SphereGeometry(0.26, 30, 20), HAIR));
-    back.position.set(0, 0.13, -0.06); back.scale.set(1.0, 0.95, 0.9);
+    back.position.set(0, 0.2, -0.13); back.scale.set(0.97, 0.86, 0.7);
     head.add(back);
     // bangs
     for (let i = -3; i <= 3; i++) {
@@ -257,9 +257,9 @@ export class Girl {
       if (id === 'cape') {
         const g = new THREE.Group();
         const c = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.33, 0.68, 28, 4, true, Math.PI * 0.55, Math.PI * 0.9), M);
-        c.position.y = -0.33; c.rotation.y = Math.PI;
+        c.position.y = -0.33; // the open arc of the cylinder faces backwards, so the cape hangs down her back
         g.add(c);
-        if (T) { const clasp = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), T); clasp.position.set(0, -0.02, 0.27); g.add(clasp); }
+        if (T) { const clasp = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), T); clasp.position.set(0, -0.02, 0.18); g.add(clasp); }
         g.position.z = 0.1;
         g.children.forEach((x) => sh(x));
         this._add(this.backAnchor, g);
