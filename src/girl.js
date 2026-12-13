@@ -117,7 +117,7 @@ export class Girl {
     hairCap.position.y = 0.205; hairCap.rotation.x = -0.62;
     head.add(hairCap);
     const back = sh(new THREE.Mesh(new THREE.SphereGeometry(0.26, 30, 20), HAIR));
-    back.position.set(0, 0.13, -0.06); back.scale.set(1.0, 0.95, 0.9);
+    back.position.set(0, 0.2, -0.13); back.scale.set(0.97, 0.86, 0.7);
     head.add(back);
     // bangs
     for (let i = -3; i <= 3; i++) {
