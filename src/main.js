@@ -43,6 +43,7 @@ const game = {
 await document.fonts?.ready?.catch?.(() => {});
 const girl = new Girl();
 game.girl = girl;
+girl.camera = camera; // she glances at the camera when standing still
 const town = new Town(env);
 const places = { town, workshop: new Workshop(game), store: new Store(game), runway: new Runway(game) };
 

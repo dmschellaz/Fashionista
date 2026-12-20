@@ -26,7 +26,11 @@ Built with [Three.js](https://threejs.org/) and Vite. Everything (characters, bu
 | File | What it does |
 | --- | --- |
 | `src/main.js` | Renderer, game loop, town gameplay, HUD, moving between places |
-| `src/girl.js` | The character, her clothes and animations |
+| `src/girl.js` | The character: jointed body, animation (walk, idle, pose, cheer, wave), expressions API |
+| `src/girl/face.js` | Her head and face: eyes with lids and lashes, brows, painted mouth and blush, blinking |
+| `src/girl/hair.js` | Hair locks, fringe and springy pigtails |
+| `src/girl/outfits.js` | Every clothing piece and accessory with its details |
+| `src/girl/geo.js` | Geometry helpers (tapered locks, pleats, ruffles, bows) |
 | `src/town.js` | The town: buildings, bins, closets, trees, fountain, collisions |
 | `src/workshop.js` | Workshop room and the make-something flow |
 | `src/store.js` | Button Box shop |

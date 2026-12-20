@@ -1,15 +1,21 @@
+// The player character: a 7 year old girl with a jointed body (elbows, knees, ankles),
+// an expressive face, springy pigtails and detailed outfits.
+//
+// Public API used around the game:
+//   girl.root / girl.body          add to a scene; girl.body is the hips frame (things like the backpack attach here)
+//   girl.setOutfit(outfit)         dress her
+//   girl.update(dt, speed)         animate; speed 0..1 is how fast she is walking
+//   girl.pose / celebrate / wave / spin   runway pose, cheering, waving, twirl
+//   girl.camera = camera           optional: she glances at the camera when standing still
+//   girl.lookAt(vec3 | null)       turn head and eyes towards a point in the world (for talking to people)
+//   girl.setExpression(name, secs) smile | grin | cheer | proud | surprised | soft | talk
+//   girl.talk(secs)                move her mouth as if speaking
 import * as THREE from 'three';
-import { mat, fabricMaterial, trimMaterial, rbox } from './util.js';
-import { PIECES } from './data.js';
-
-const SKIN = new THREE.MeshPhysicalMaterial({ color: '#ffd9c2', roughness: 0.55, sheen: 0.4, sheenColor: new THREE.Color('#ffb0a0') });
-const HAIR = new THREE.MeshPhysicalMaterial({ color: '#f6cf62', roughness: 0.42, sheen: 1, sheenColor: new THREE.Color('#fff1b8'), sheenRoughness: 0.35 });
-const HAIR_DARK = new THREE.MeshStandardMaterial({ color: '#e5b44a', roughness: 0.5 });
-const EYE = new THREE.MeshPhysicalMaterial({ color: '#2a1d3a', roughness: 0.1, clearcoat: 1 });
-const WHITE = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-const CHEEK = new THREE.MeshBasicMaterial({ color: '#ff8fa3', transparent: true, opacity: 0.45, depthWrite: false });
-const MOUTH = new THREE.MeshStandardMaterial({ color: '#c94a64', roughness: 0.5 });
-const SOLE = mat('#ffffff', { roughness: 0.6 });
+import { rbox } from './util.js';
+import { Face, SKIN } from './girl/face.js';
+import { buildHair, updateTails } from './girl/hair.js';
+import { dressPiece } from './girl/outfits.js';
+import { scrunchie } from './girl/geo.js';
 
 export const DEFAULT_OUTFIT = {
   top: { piece: 'tee', item: 'basic_white', pattern: 'plain' },
@@ -17,10 +23,13 @@ export const DEFAULT_OUTFIT = {
   shoes: { piece: 'sneakers', item: 'basic_white', pattern: 'plain' },
 };
 
-const lathe = (pts, seg = 28) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
-const cap = (r, len) => new THREE.CapsuleGeometry(r, len, 6, 14);
+const SOCK = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85 });
+const BLOOMERS = new THREE.MeshStandardMaterial({ color: '#fff4f8', roughness: 0.8 });
+const LIFT = 0.04; // legs are a little longer than v1, so everything above the hips sits this much higher
 
-function sh(m) { m.castShadow = true; m.receiveShadow = true; return m; }
+const cap = (r, len, seg = 16) => new THREE.CapsuleGeometry(r, len, 6, seg);
+const sh = (m) => { m.castShadow = true; m.receiveShadow = true; return m; };
+const smooth = (a, b, k, dt) => THREE.MathUtils.lerp(a, b, 1 - Math.exp(-k * dt));
 
 export class Girl {
   constructor() {
@@ -29,304 +38,261 @@ export class Girl {
     this.root.add(this.body);
     this.t = 0;
     this.walk = 0;
-    this.blink = 2;
     this.celebrate = 0;
     this.spin = 0;
     this.wave = 0;
+    this.pose = false;
+    this.camera = null;
+    this.lookTarget = null;
+    this.exprHold = null; this.exprTimer = 0;
+    this.talkTimer = 0;
+    this.moodTimer = 4;
     this.outfitMeshes = [];
+    this._mats = [];
+    this._prevPos = new THREE.Vector3();
+    this._vel = new THREE.Vector3();
+    this._acc = new THREE.Vector3();
+    this._hasPrev = false;
     this.build();
     this.setOutfit(DEFAULT_OUTFIT);
   }
 
   build() {
     const b = this.body;
-    // legs
+    // ---- legs: hip -> knee -> ankle ----
+    this.knees = []; this.feet = [];
     this.legs = [-1, 1].map((s) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(0.075 * s, 0.5, 0);
-      pivot.add(sh(new THREE.Mesh(cap(0.062, 0.3), SKIN)));
-      pivot.children[0].position.y = -0.23;
-      b.add(pivot);
-      return pivot;
+      const hip = new THREE.Group();
+      hip.position.set(0.075 * s, 0.5 + LIFT, 0);
+      const thigh = sh(new THREE.Mesh(cap(0.066, 0.13), SKIN)); thigh.position.y = -0.11; hip.add(thigh);
+      const knee = new THREE.Group(); knee.position.y = -0.24; hip.add(knee);
+      const shin = sh(new THREE.Mesh(cap(0.056, 0.15), SKIN)); shin.position.y = -0.11; knee.add(shin);
+      const sock = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.055, 0.07, 16), SOCK)); sock.position.y = -0.19; knee.add(sock);
+      const frill = sh(new THREE.Mesh(scrunchie(0.06, 0.011, 16, 0.35), SOCK)); frill.rotation.x = Math.PI / 2; frill.position.y = -0.155; knee.add(frill);
+      const foot = new THREE.Group(); foot.position.y = -0.24; knee.add(foot);
+      const sockFoot = sh(new THREE.Mesh(rbox(0.098, 0.07, 0.17, 0.034), SOCK)); sockFoot.position.set(0, -0.025, 0.03); foot.add(sockFoot);
+      b.add(hip);
+      this.knees.push(knee); this.feet.push(foot);
+      return hip;
     });
-    // torso
-    this.torsoGeo = lathe([[0.001, 0.46], [0.125, 0.47], [0.13, 0.55], [0.14, 0.68], [0.15, 0.76], [0.1, 0.83], [0.001, 0.84]]);
-    const torso = sh(new THREE.Mesh(this.torsoGeo, SKIN));
-    b.add(torso);
-    const neck = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.1, 12), SKIN));
-    neck.position.y = 0.87; b.add(neck);
-    // arms
+
+    // ---- lower body (skirts hang from here, with their own sway pivot) ----
+    this.waist = new THREE.Group(); this.waist.position.y = LIFT; b.add(this.waist);
+    this.waist.add(sh(new THREE.Mesh(new THREE.LatheGeometry([[0.13, 0.56], [0.142, 0.5], [0.146, 0.45], [0.11, 0.425], [0.001, 0.415]].map(([r, y]) => new THREE.Vector2(r, y)), 28), BLOOMERS)));
+    this.skirtPivot = new THREE.Group(); this.skirtPivot.position.y = 0.56; this.waist.add(this.skirtPivot);
+    this.skirtInner = new THREE.Group(); this.skirtInner.position.y = -0.56; this.skirtPivot.add(this.skirtInner);
+
+    // ---- upper body pivots at the waist so she can lean and twist ----
+    this.chest = new THREE.Group(); this.chest.position.y = 0.5 + LIFT; b.add(this.chest);
+    this.torso = new THREE.Group(); this.torso.position.y = -0.5; this.chest.add(this.torso);
+    const t = this.torso;
+    t.add(sh(new THREE.Mesh(new THREE.LatheGeometry([[0.001, 0.46], [0.125, 0.47], [0.13, 0.55], [0.14, 0.68], [0.15, 0.76], [0.1, 0.83], [0.001, 0.84]].map(([r, y]) => new THREE.Vector2(r, y)), 28), SKIN)));
+    const neck = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.052, 0.11, 14), SKIN)); neck.position.y = 0.875; t.add(neck);
+
+    // ---- arms: shoulder -> elbow -> wrist ----
+    this.elbows = []; this.hands = [];
     this.arms = [-1, 1].map((s) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(0.17 * s, 0.775, 0);
-      const arm = sh(new THREE.Mesh(cap(0.048, 0.27), SKIN));
-      arm.position.y = -0.17;
-      const hand = sh(new THREE.Mesh(new THREE.SphereGeometry(0.058, 16, 12), SKIN));
-      hand.position.y = -0.34;
-      pivot.add(arm, hand);
-      pivot.rotation.z = 0.12 * s;
-      b.add(pivot);
-      return pivot;
+      const sho = new THREE.Group();
+      sho.position.set(0.17 * s, 0.775, 0);
+      sho.add(sh(new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 10), SKIN)));
+      const up = sh(new THREE.Mesh(cap(0.046, 0.1), SKIN)); up.position.y = -0.075; sho.add(up);
+      const elbow = new THREE.Group(); elbow.position.y = -0.15; sho.add(elbow);
+      const fore = sh(new THREE.Mesh(cap(0.041, 0.1), SKIN)); fore.position.y = -0.07; elbow.add(fore);
+      const hand = new THREE.Group(); hand.position.y = -0.145; elbow.add(hand);
+      const palm = sh(new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), SKIN)); palm.scale.set(0.68, 1.05, 0.95); palm.position.y = -0.035; hand.add(palm);
+      const fingers = sh(new THREE.Mesh(cap(0.028, 0.035, 10), SKIN)); fingers.scale.set(0.9, 1, 1.45); fingers.position.set(0, -0.07, 0.004); fingers.rotation.x = 0.15; hand.add(fingers);
+      const thumb = sh(new THREE.Mesh(cap(0.015, 0.028, 8), SKIN)); thumb.position.set(-0.01 * s, -0.035, 0.038); thumb.rotation.x = 0.7; thumb.rotation.z = 0.3 * s; hand.add(thumb);
+      t.add(sho);
+      this.elbows.push(elbow); this.hands.push(hand);
+      return sho;
     });
-    // head
+
+    // ---- head ----
     const head = new THREE.Group();
     head.position.y = 0.9;
+    head.scale.setScalar(0.93);
     this.head = head;
-    b.add(head);
-    const skull = sh(new THREE.Mesh(new THREE.SphereGeometry(0.245, 40, 30), SKIN));
-    skull.position.y = 0.2; skull.scale.set(1, 0.97, 0.96);
-    head.add(skull);
-    const ears = [-1, 1].map((s) => { const e = sh(new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), SKIN)); e.position.set(0.24 * s, 0.18, 0); e.scale.set(0.6, 1, 0.8); head.add(e); return e; });
-    void ears;
-    // face
-    this.eyes = [-1, 1].map((s) => {
-      const g = new THREE.Group();
-      g.position.set(0.085 * s, 0.19, 0.205);
-      const e = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), EYE);
-      e.scale.set(0.042, 0.058, 0.03);
-      const hl = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), WHITE);
-      hl.position.set(0.012, 0.022, 0.026);
-      const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.007, 8, 8), WHITE);
-      hl2.position.set(-0.012, -0.018, 0.026);
-      g.add(e, hl, hl2);
-      g.rotation.y = 0.18 * s;
-      head.add(g);
-      return g;
-    });
-    // lashes
-    [-1, 1].forEach((s) => {
-      const l = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.007, 6, 12, Math.PI * 0.8), EYE);
-      l.position.set(0.085 * s, 0.205, 0.215); l.rotation.set(0, 0.18 * s, Math.PI * 0.1);
-      this.eyes[(s + 1) / 2].userData.lash = l;
-      head.add(l);
-    });
-    [-1, 1].forEach((s) => {
-      const c = new THREE.Mesh(new THREE.CircleGeometry(0.04, 20), CHEEK);
-      c.position.set(0.14 * s, 0.11, 0.2); c.rotation.y = 0.55 * s;
-      head.add(c);
-    });
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), SKIN);
-    nose.position.set(0, 0.13, 0.24); head.add(nose);
-    const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.009, 8, 16, Math.PI), MOUTH);
-    mouth.position.set(0, 0.075, 0.228); mouth.rotation.z = Math.PI; mouth.rotation.x = -0.25;
-    head.add(mouth);
-    this.mouth = mouth;
-
-    // hair
-    const hairCap = sh(new THREE.Mesh(new THREE.SphereGeometry(0.268, 40, 30, 0, Math.PI * 2, 0, Math.PI * 0.6), HAIR));
-    hairCap.position.y = 0.205; hairCap.rotation.x = -0.62;
-    head.add(hairCap);
-    const back = sh(new THREE.Mesh(new THREE.SphereGeometry(0.26, 30, 20), HAIR));
-    back.position.set(0, 0.2, -0.13); back.scale.set(0.97, 0.86, 0.7);
-    head.add(back);
-    // bangs
-    for (let i = -3; i <= 3; i++) {
-      const bang = sh(new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), HAIR));
-      const a = i * 0.24;
-      bang.position.set(Math.sin(a) * 0.2, 0.33 - Math.abs(i) * 0.012, Math.cos(a) * 0.2);
-      bang.scale.set(0.85, 0.75, 0.5);
-      bang.rotation.y = a;
-      head.add(bang);
-    }
-    // pigtails
-    this.tails = [-1, 1].map((s) => {
-      const p = new THREE.Group();
-      p.position.set(0.25 * s, 0.24, -0.06);
-      const knot = sh(new THREE.Mesh(new THREE.SphereGeometry(0.06, 14, 10), HAIR_DARK));
-      const tail = sh(new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 16), HAIR));
-      tail.scale.set(0.9, 1.7, 0.9);
-      tail.position.set(0.05 * s, -0.13, 0);
-      const tip = sh(new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.14, 14), HAIR));
-      tip.position.set(0.06 * s, -0.3, 0); tip.rotation.z = Math.PI;
-      const tie = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.018, 8, 16), mat('#ff6fae', { roughness: 0.4 }));
-      tie.rotation.y = Math.PI / 2; tie.rotation.x = Math.PI / 2; tie.position.y = -0.01;
-      p.add(knot, tail, tip, tie);
-      p.rotation.z = 0.35 * s;
-      head.add(p);
-      return p;
-    });
+    t.add(head);
+    this.face = new Face(head);
+    const hair = buildHair(head);
+    this.tails = hair.tails;
 
     // anchors for outfit pieces
     this.backAnchor = new THREE.Group();
     this.backAnchor.position.set(0, 0.8, -0.13);
-    b.add(this.backAnchor);
+    t.add(this.backAnchor);
     this.headAnchor = new THREE.Group();
     this.headAnchor.position.y = 0.2;
     head.add(this.headAnchor);
   }
 
   _add(parent, m) {
-    sh(m);
+    m.traverse((x) => { if (x.isMesh) { x.castShadow = true; x.receiveShadow = true; } });
     parent.add(m);
     this.outfitMeshes.push(m);
     return m;
   }
+  _own(...mats) { for (const m of mats) if (m) this._mats.push(m); }
 
   setOutfit(outfit) {
     this.outfit = JSON.parse(JSON.stringify(outfit));
-    for (const m of this.outfitMeshes) m.removeFromParent();
+    // free the old clothes (shared rounded boxes are cached, so keep those)
+    for (const m of this.outfitMeshes) {
+      m.removeFromParent();
+      m.traverse((x) => { if (x.isMesh && x.geometry && x.geometry.type !== 'RoundedBoxGeometry') x.geometry.dispose(); });
+    }
+    for (const m of this._mats) m.dispose();
     this.outfitMeshes = [];
+    this._mats = [];
     this.wings = null; this.cape = null;
     const o = this.outfit;
-    if (o.dress) { this.addPiece('dress', o.dress); }
+    if (o.dress) this.addPiece('dress', o.dress);
     else { if (o.top) this.addPiece('top', o.top); if (o.bottom) this.addPiece('bottom', o.bottom); }
     for (const s of ['shoes', 'head', 'back']) if (o[s]) this.addPiece(s, o[s]);
   }
 
-  addPiece(slot, p) {
-    const M = fabricMaterial(p.item, p.pattern || 'plain', p.ink || '#ffffff');
-    const T = p.trim ? trimMaterial(p.trim) : null;
-    const b = this.body;
-    const id = p.piece;
-    const sleeves = (puffy) => this.arms.forEach((a) => {
-      const s = puffy ? new THREE.Mesh(new THREE.SphereGeometry(0.085, 20, 14), M) : new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.075, 0.14, 18), M);
-      s.position.y = puffy ? -0.06 : -0.06;
-      this._add(a, s);
-    });
-    const bodice = () => {
-      this._add(b, new THREE.Mesh(lathe([[0.135, 0.5], [0.142, 0.56], [0.152, 0.68], [0.163, 0.76], [0.112, 0.835], [0.06, 0.85]]), M));
-    };
-    if (id === 'tee' || id === 'blouse') {
-      this._add(b, new THREE.Mesh(lathe([[0.15, 0.47], [0.142, 0.52], [0.145, 0.56], [0.155, 0.68], [0.165, 0.76], [0.115, 0.835], [0.06, 0.85]]), M));
-      sleeves(id === 'blouse');
-      if (T) [0.58, 0.66, 0.74].forEach((y) => { const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.01, 12), T); btn.rotation.x = Math.PI / 2; btn.position.set(0, y, 0.158 + (y - 0.6) * 0.06); this._add(b, btn); });
+  addPiece(slot, p) { dressPiece(this, slot, p); }
+
+  // ---- small API for other parts of the game ----
+  setExpression(name, secs = 2) { this.exprHold = name; this.exprTimer = secs; }
+  talk(secs = 1.5) { this.talkTimer = secs; }
+  lookAt(v) { this.lookTarget = v ? v.clone() : null; }
+
+  _trackMotion(dt) {
+    // her acceleration in her own frame drives the pigtail springs
+    const p = this.root.position;
+    if (!this._hasPrev || p.distanceTo(this._prevPos) > 1.5 || dt <= 0) {
+      this._prevPos.copy(p); this._vel.set(0, 0, 0); this._acc.set(0, 0, 0); this._hasPrev = true;
+      return this._acc;
     }
-    if (id === 'skirt' || id === 'tutu' || id === 'pants') {
-      if (id === 'skirt') {
-        this._add(b, new THREE.Mesh(lathe([[0.135, 0.56], [0.15, 0.5], [0.2, 0.4], [0.25, 0.31], [0.252, 0.3]]), M));
-        if (T) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.014, 8, 40), T); h.rotation.x = Math.PI / 2; h.position.y = 0.305; this._add(b, h); }
-      } else if (id === 'tutu') {
-        for (let i = 0; i < 3; i++) {
-          const y = 0.52 - i * 0.045;
-          const ring = new THREE.Mesh(lathe([[0.14, y + 0.03], [0.22 + i * 0.02, y - 0.03], [0.34 - i * 0.02, y - 0.07], [0.35 - i * 0.02, y - 0.075]], 36), M);
-          this._add(b, ring);
-        }
-        if (T) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.143, 0.016, 8, 30), T); h.rotation.x = Math.PI / 2; h.position.y = 0.55; this._add(b, h); }
-      } else {
-        this._add(b, new THREE.Mesh(lathe([[0.14, 0.56], [0.15, 0.5], [0.155, 0.43], [0.001, 0.42]]), M));
-        this.legs.forEach((l) => { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.07, 0.38, 16), M); leg.position.y = -0.2; this._add(l, leg); if (T) { const c = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.012, 6, 18), T); c.rotation.x = Math.PI / 2; c.position.y = -0.38; this._add(l, c); } });
-      }
-    }
-    if (id === 'gown' || id === 'party') {
-      bodice();
-      if (id === 'gown') {
-        this._add(b, new THREE.Mesh(lathe([[0.135, 0.56], [0.16, 0.48], [0.25, 0.32], [0.36, 0.14], [0.42, 0.03], [0.425, 0.02]], 40), M));
-        sleeves(true);
-        if (T) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.018, 8, 48), T); h.rotation.x = Math.PI / 2; h.position.y = 0.03; this._add(b, h); }
-      } else {
-        this._add(b, new THREE.Mesh(lathe([[0.135, 0.56], [0.16, 0.5], [0.24, 0.4], [0.31, 0.3], [0.315, 0.29]], 36), M));
-        sleeves(true);
-        if (T) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.016, 8, 40), T); h.rotation.x = Math.PI / 2; h.position.y = 0.295; this._add(b, h); }
-      }
-      if (T) { const belt = new THREE.Mesh(new THREE.TorusGeometry(0.142, 0.018, 8, 30), T); belt.rotation.x = Math.PI / 2; belt.position.y = 0.56; this._add(b, belt); }
-    }
-    if (slot === 'shoes') {
-      this.legs.forEach((l) => {
-        const shoe = new THREE.Mesh(rbox(0.12, 0.08, 0.2, 0.04), M);
-        shoe.position.set(0, -0.44, 0.03);
-        this._add(l, shoe);
-        const sole = new THREE.Mesh(rbox(0.125, 0.03, 0.205, 0.012), T || SOLE);
-        sole.position.set(0, -0.48, 0.03);
-        this._add(l, sole);
-        if (id === 'boots') { const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.07, 0.2, 16), M); shaft.position.y = -0.33; this._add(l, shaft); }
-      });
-    }
-    if (slot === 'head') {
-      const a = this.headAnchor;
-      if (id === 'bow') {
-        const g = new THREE.Group(); g.position.set(0.1, 0.24, -0.02); g.rotation.z = -0.3;
-        [-1, 1].forEach((s) => { const w = new THREE.Mesh(new THREE.SphereGeometry(0.09, 18, 12), M); w.scale.set(1, 0.6, 0.35); w.position.x = 0.075 * s; w.rotation.z = 0.25 * s; g.add(w); });
-        g.add(new THREE.Mesh(new THREE.SphereGeometry(0.038, 12, 10), T || M));
-        g.children.forEach((c) => sh(c));
-        this._add(a, g);
-      } else if (id === 'crown') {
-        const g = new THREE.Group(); g.position.y = 0.235; g.rotation.x = -0.12;
-        const gold = T || M;
-        g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.14, 0.06, 28, 1, true), gold));
-        for (let i = 0; i < 7; i++) { const a2 = (i / 7) * Math.PI * 2; const c = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.09, 8), gold); c.position.set(Math.sin(a2) * 0.145, 0.07, Math.cos(a2) * 0.145); g.add(c); const gem = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), M); gem.position.set(Math.sin(a2) * 0.152, 0.0, Math.cos(a2) * 0.152); g.add(gem); }
-        g.children.forEach((c) => sh(c));
-        this._add(a, g);
-      } else {
-        const beret = new THREE.Mesh(new THREE.SphereGeometry(0.2, 28, 16), M);
-        beret.scale.set(1.15, 0.35, 1.15); beret.position.set(0.04, 0.24, -0.02); beret.rotation.z = -0.25;
-        this._add(a, beret);
-        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.05, 8), T || M); stem.position.set(0.02, 0.32, -0.02); this._add(a, stem);
-      }
-    }
-    if (slot === 'back') {
-      if (id === 'cape') {
-        const g = new THREE.Group();
-        const c = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.33, 0.68, 28, 4, true, Math.PI * 0.55, Math.PI * 0.9), M);
-        c.position.y = -0.33; // the open arc of the cylinder faces backwards, so the cape hangs down her back
-        g.add(c);
-        if (T) { const clasp = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), T); clasp.position.set(0, -0.02, 0.18); g.add(clasp); }
-        g.position.z = 0.1;
-        g.children.forEach((x) => sh(x));
-        this._add(this.backAnchor, g);
-        this.cape = g;
-      } else {
-        const g = new THREE.Group();
-        const wm = M.clone(); wm.transparent = true; wm.opacity = 0.7; wm.side = THREE.DoubleSide;
-        const shape = new THREE.Shape(); shape.ellipse(0, 0, 0.2, 0.12, 0, Math.PI * 2);
-        const geo = new THREE.ShapeGeometry(shape, 24);
-        this.wings = [-1, 1].map((s) => {
-          const w = new THREE.Group();
-          const up = new THREE.Mesh(geo, wm); up.position.set(0.17 * s, 0.07, 0); up.rotation.z = 0.5 * s;
-          const lo = new THREE.Mesh(geo, wm); lo.scale.setScalar(0.7); lo.position.set(0.13 * s, -0.12, 0); lo.rotation.z = -0.5 * s;
-          w.add(up, lo);
-          g.add(w);
-          return w;
-        });
-        if (T) { const c = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), T); g.add(c); }
-        g.position.z = -0.02;
-        this._add(this.backAnchor, g);
-      }
-    }
+    const v = p.clone().sub(this._prevPos).divideScalar(dt);
+    const a = v.clone().sub(this._vel).divideScalar(dt);
+    this._vel.copy(v); this._prevPos.copy(p);
+    a.applyAxisAngle(new THREE.Vector3(0, 1, 0), -this.root.rotation.y);
+    a.clampLength(0, 40);
+    this._acc.lerp(a, 0.35);
+    return this._acc;
+  }
+
+  _gaze() {
+    // where should she look? a target, else the camera when idle
+    const target = this.lookTarget || this.camera?.position;
+    if (!target) return null;
+    const local = this.body.worldToLocal(target.clone());
+    const dx = local.x, dz = local.z, dy = local.y - 1.18;
+    const yaw = Math.atan2(dx, dz);
+    if (Math.abs(yaw) > 1.7) return null; // behind her
+    return { yaw, pitch: Math.atan2(dy, Math.hypot(dx, dz)) };
   }
 
   // speed: 0..1 how fast she is walking
   update(dt, speed = 0) {
     this.t += dt;
     const t = this.t;
-    this.walk += dt * (6 + 5 * speed) * (speed > 0.02 ? 1 : 0);
-    const sw = Math.sin(this.walk) * 0.65 * speed;
-    const breathe = Math.sin(t * 2.2) * 0.008;
-    this.legs[0].rotation.x = sw; this.legs[1].rotation.x = -sw;
+    const moving = speed > 0.02;
+    this.walk += dt * (6 + 5 * speed) * (moving ? 1 : 0);
+    const w = this.walk;
+    const idle = 1 - Math.min(1, speed * 3);
+    const breathe = Math.sin(t * 2.2);
+    const turn = this.root.userData.turn || 0;
+
+    // ---- legs ----
+    const sw = Math.sin(w) * 0.62 * speed;
+    const shift = Math.sin(t * 0.7) * idle; // idle weight shift from foot to foot
+    this.legs.forEach((leg, i) => {
+      const dir = i ? -1 : 1;
+      const a = sw * dir;
+      leg.rotation.x = a;
+      leg.rotation.z = 0;
+      const swing = Math.max(0, -Math.cos(w) * dir);
+      const bend = (0.08 + swing * 0.95) * speed + Math.max(0, shift * dir) * 0.08;
+      this.knees[i].rotation.x = bend;
+      this.feet[i].rotation.x = -(a + bend) * 0.9 - swing * 0.35 * speed;
+    });
+
+    // ---- body ----
+    this.body.position.y = Math.abs(Math.cos(w)) * 0.045 * speed + breathe * 0.004 - Math.abs(shift) * 0.004;
+    this.body.position.x = shift * 0.014;
+    this.body.rotation.z = Math.sin(w) * 0.03 * speed + shift * 0.025;
+    this.chest.rotation.set(0.07 * speed + breathe * 0.008, -Math.sin(w) * 0.08 * speed, -shift * 0.04 - turn * 0.08);
+    this.chest.scale.set(1 + breathe * 0.006, 1, 1 + breathe * 0.01);
+
+    // ---- arms ----
     let armL = -sw * 0.9, armR = sw * 0.9;
-    let zL = -0.12, zR = 0.12; // left arm splays out with negative z, right with positive
-    this.body.position.y = Math.abs(Math.cos(this.walk)) * 0.045 * speed + breathe;
-    this.body.rotation.z = Math.sin(this.walk) * 0.03 * speed;
-    this.head.rotation.y = Math.sin(t * 0.7) * 0.12 * (1 - speed);
-    this.head.rotation.z = Math.sin(t * 0.9) * 0.04;
-    if (this.pose) { zL = -0.85; armL = 0.25; zR = 0.85; armR = 0.25; this.head.rotation.z = 0.16; }
+    let zL = -0.1 - 0.02 * breathe, zR = 0.1 + 0.02 * breathe;
+    let elbL = -(0.18 + 0.4 * speed + Math.max(0, sw) * 0.4), elbR = -(0.18 + 0.4 * speed + Math.max(0, -sw) * 0.4);
+    let ezL = 0, ezR = 0;
+    let headTilt = Math.sin(t * 0.9) * 0.04;
+    let expr = 'smile';
+    // a happy grin every so often while standing around
+    this.moodTimer -= dt;
+    if (this.moodTimer < 0) this.moodTimer = 5 + Math.random() * 6;
+    if (!moving && this.moodTimer < 1.4) expr = 'grin';
+
+    if (this.pose) {
+      // hands on hips, hip popped, head tilted, a wink
+      zL = -0.95; zR = 0.95; armL = armR = 0.12;
+      elbL = elbR = -0.25; ezL = 1.95; ezR = -1.95;
+      this.body.position.x = 0.025; this.body.rotation.z = 0.05;
+      this.chest.rotation.z = -0.07;
+      headTilt = 0.16;
+      expr = 'proud';
+    }
     if (this.celebrate > 0) {
       this.celebrate -= dt;
       const k = Math.min(1, this.celebrate * 2);
       this.body.position.y += Math.abs(Math.sin(t * 9)) * 0.12 * k;
-      zL = THREE.MathUtils.lerp(zL, -2.6, k); zR = THREE.MathUtils.lerp(zR, 2.6, k);
-      armL = armR = 0;
+      zL = THREE.MathUtils.lerp(zL, -2.65, k); zR = THREE.MathUtils.lerp(zR, 2.65, k);
+      armL = THREE.MathUtils.lerp(armL, 0, k); armR = THREE.MathUtils.lerp(armR, 0, k);
+      elbL = elbR = -0.2 * k; ezL = ezR = 0;
+      expr = 'cheer';
     }
     if (this.wave > 0) {
       this.wave -= dt;
-      zR = 2.5 + Math.sin(t * 12) * 0.35; armR = 0;
+      zR = 2.55; armR = -0.15; elbR = -0.1; ezR = 0.45 + Math.sin(t * 12) * 0.4;
+      if (expr === 'smile') expr = 'grin';
     }
     this.arms[0].rotation.set(armL, 0, zL);
     this.arms[1].rotation.set(armR, 0, zR);
+    this.elbows[0].rotation.set(elbL, 0, ezL);
+    this.elbows[1].rotation.set(elbR, 0, ezR);
+    this.hands.forEach((h, i) => { h.rotation.x = -0.15 - speed * 0.2; h.rotation.z = (i ? -1 : 1) * 0.08; });
 
-    // pigtail bounce
-    const bob = Math.sin(this.walk * 2) * 0.15 * speed + Math.sin(t * 1.7) * 0.04;
-    this.tails[0].rotation.z = -0.35 - bob - (this.root.userData.turn || 0) * 0.4;
-    this.tails[1].rotation.z = 0.35 + bob - (this.root.userData.turn || 0) * 0.4;
-    this.tails.forEach((p) => (p.rotation.x = 0.15 * speed + Math.sin(this.walk) * 0.08 * speed));
-    // blink
-    this.blink -= dt;
-    const closed = this.blink < 0.12;
-    if (this.blink < 0) this.blink = 2 + Math.random() * 3;
-    this.eyes.forEach((e) => (e.scale.y = closed ? 0.12 : 1));
-    // wings + cape
-    if (this.wings) this.wings.forEach((w, i) => (w.rotation.y = (i ? -1 : 1) * (0.35 + Math.sin(t * (speed > 0.1 ? 16 : 5)) * 0.35)));
-    if (this.cape) this.cape.rotation.x = 0.1 + speed * 0.45 + Math.sin(t * 6) * 0.04 * speed;
-    // spin
+    // ---- head and eyes ----
+    let headYaw = Math.sin(t * 0.7) * 0.12 * idle, headPitch = 0;
+    let eyeYaw = null, eyePitch = 0;
+    const gaze = !this.pose && this.spin <= 0 ? this._gaze() : null;
+    if (gaze && (this.lookTarget || idle > 0.5)) {
+      headYaw = THREE.MathUtils.clamp(gaze.yaw * 0.55, -0.6, 0.6);
+      headPitch = THREE.MathUtils.clamp(-gaze.pitch * 0.4, -0.25, 0.2);
+      eyeYaw = gaze.yaw - headYaw; eyePitch = gaze.pitch + headPitch;
+    }
+    this.head.rotation.y = smooth(this.head.rotation.y, headYaw, 5, dt);
+    this.head.rotation.x = smooth(this.head.rotation.x, headPitch - 0.07 * speed, 5, dt);
+    this.head.rotation.z = smooth(this.head.rotation.z, headTilt, 6, dt);
+
+    // ---- face ----
+    if (this.talkTimer > 0) { this.talkTimer -= dt; expr = 'talk'; }
+    if (this.exprTimer > 0) { this.exprTimer -= dt; expr = this.exprHold; }
+    this.face.setExpression(expr);
+    this.face.update(dt, t, { lookYaw: eyeYaw, lookPitch: eyePitch });
+
+    // ---- pigtails ----
+    const acc = this._trackMotion(dt);
+    updateTails(this.tails, dt, { accel: acc, speed, walk: w, turn });
+
+    // ---- skirt sways and flares ----
+    const spinK = this.spin > 0 ? Math.sin((1 - this.spin / 1.2) * Math.PI) : 0;
+    this.skirtPivot.rotation.x = smooth(this.skirtPivot.rotation.x, speed * 0.08 + Math.sin(w * 2) * 0.02 * speed, 6, dt);
+    this.skirtPivot.rotation.z = Math.sin(w) * 0.035 * speed - shift * 0.02;
+    const flare = 1 + spinK * 0.22 + this.body.position.y * 0.4;
+    this.skirtPivot.scale.set(flare, 1 - spinK * 0.08, flare);
+
+    // ---- wings and cape ----
+    if (this.wings) this.wings.forEach((wg, i) => (wg.rotation.y = (i ? 1 : -1) * (0.35 + Math.sin(t * (speed > 0.1 ? 16 : 4)) * 0.32)));
+    if (this.cape) this.cape.update(t, Math.max(speed, spinK * 0.8));
+
+    // ---- twirl ----
     if (this.spin > 0) {
       this.spin = Math.max(0, this.spin - dt);
       this.body.rotation.y = (1 - this.spin / 1.2) * Math.PI * 2;
