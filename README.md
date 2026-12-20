@@ -7,7 +7,8 @@ Walk around a pastel town, find fabric and trims in recycling bins, neighbours' 
 ## Play
 
 - **iPad / touch:** drag on the left half of the screen to walk, drag on the right half to look around, pinch to zoom, tap the big pink button to search or go inside.
-- **Keyboard:** WASD or arrow keys to walk, Space or E to use, mouse drag to look around.
+- **Map:** tap **Map** (top right) to see the whole town, tap a place, then **Let's go!** and follow the pink arrows on the ground.
+- **Keyboard:** WASD or arrow keys to walk, Space or E to use, M for the map, mouse drag to look around.
 
 Progress is saved in the browser automatically.
 
@@ -31,4 +32,5 @@ Built with [Three.js](https://threejs.org/) and Vite. Everything (characters, bu
 | `src/workshop.js` | Workshop room and the make-something flow |
 | `src/store.js` | Button Box shop |
 | `src/runway.js` | Night runway show, judges and scoring |
+| `src/map.js` | Town map (Map button or M key) and directions: tap a place, then follow the glowing arrows. Other modules can add places with `game.map.addPlace(...)` |
 | `src/data.js` | Materials, clothes, store prices and judges (easy place to add more) |

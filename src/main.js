@@ -16,6 +16,7 @@ import { ITEMS, lootFor } from './data.js';
 import { unlockAudio, sfx, setMuted, audio, setMusicTrack, TRACKS } from './audio.js';
 import { $, toast, swatch, bagCounts, openPanel, closePanel, esc } from './ui.js';
 import { rbox, mat, mesh, pick, rand, damp } from './util.js';
+import { MapView } from './map.js';
 
 load();
 
@@ -118,6 +119,7 @@ let busy = false;
 function goTo(mode) {
   if (busy) return;
   busy = true;
+  mapView.close();
   const fade = $('#fade');
   fade.classList.toggle('night', mode === 'runway');
   fade.classList.add('on');
@@ -234,6 +236,10 @@ const arrow = new THREE.Group();
   town.scene.add(arrow);
 }
 
+// town map + directions (see map.js)
+const mapView = new MapView({ renderer, town, girl, hide: () => [girl.root, wagon, arrow] });
+game.map = mapView;
+
 function currentGoal() {
   const g = state.goals;
   const nearestLoot = () => town.spots.filter((s) => s.kind !== 'door' && s.ready).sort((a, b) => a.pos.distanceTo(girl.root.position) - b.pos.distanceTo(girl.root.position))[0]?.pos;
@@ -324,7 +330,8 @@ function updateTown(dt, t) {
   // goal + arrow
   const goal = currentGoal();
   if ($('#goal span').textContent !== goal.text) $('#goal span').textContent = goal.text;
-  if (goal.target && goal.target.distanceTo(p) > 3.5) {
+  mapView.update(dt, t, p);
+  if (!mapView.active && goal.target && goal.target.distanceTo(p) > 3.5) {
     arrow.visible = true;
     arrow.position.x = p.x; arrow.position.z = p.z;
     arrow.rotation.y = Math.atan2(goal.target.x - p.x, goal.target.z - p.z);
@@ -414,7 +421,7 @@ function frame() {
   if (slowFrames > 90 && pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); resize(); slowFrames = 0; }
   if (fastFrames > 600 && pixelRatio < Math.min(window.devicePixelRatio || 1, 2)) { pixelRatio = Math.min(pixelRatio + 0.25, 2); renderer.setPixelRatio(pixelRatio); resize(); fastFrames = 0; }
 
-  input.enabled = game.mode === 'town';
+  input.enabled = game.mode === 'town' && !mapView.isOpen;
   if (game.mode === 'title') titleUpdate(dt, t);
   else if (game.mode === 'town') updateTown(dt, t);
   else places[game.mode].update(dt, t, camera, input);
