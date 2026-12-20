@@ -7,6 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import './style.css';
 import { Girl } from './girl.js';
 import { Town, sparkleTex } from './town.js';
+import { skyEnvironment } from './env/sky.js';
 import { Workshop } from './workshop.js';
 import { Store } from './store.js';
 import { Runway } from './runway.js';
@@ -44,6 +45,7 @@ await document.fonts?.ready?.catch?.(() => {});
 const girl = new Girl();
 game.girl = girl;
 const town = new Town(env);
+town.scene.environment = skyEnvironment(renderer, town.sunDir);
 const places = { town, workshop: new Workshop(game), store: new Store(game), runway: new Runway(game) };
 
 // backpack she wears around town
@@ -431,4 +433,4 @@ $('#loading').classList.add('gone');
 requestAnimationFrame(frame);
 
 // debug hooks for automated screenshots
-window.__fashionista = { game, state, goTo, girl, town, places, save };
+window.__fashionista = { game, state, goTo, girl, town, places, save, camera, camState, renderer };
