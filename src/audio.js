@@ -162,3 +162,10 @@ export function music(on) {
   override = on && musicTrack >= 0 ? 3 : null;
   restartMusic();
 }
+
+// A soft little "voice" blip for people talking. pitch 1 = normal, higher = squeakier.
+export function blip(pitch = 1) {
+  if (!ctx || audio.muted) return;
+  const f = 420 * pitch * (0.9 + Math.random() * 0.25);
+  tone(f, ctx.currentTime, 0.05, { type: 'triangle', vol: 0.06, slide: f * 1.15 });
+}

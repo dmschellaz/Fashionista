@@ -11,6 +11,7 @@ import { Workshop } from './workshop.js';
 import { Store } from './store.js';
 import { Runway } from './runway.js';
 import { Input } from './input.js';
+import { People } from './story.js';
 import { state, load, save, capacity, resetSave } from './state.js';
 import { ITEMS, lootFor } from './data.js';
 import { unlockAudio, sfx, setMuted, audio, setMusicTrack, TRACKS } from './audio.js';
@@ -45,6 +46,9 @@ const girl = new Girl();
 game.girl = girl;
 const town = new Town(env);
 const places = { town, workshop: new Workshop(game), store: new Store(game), runway: new Runway(game) };
+// townspeople you can meet and talk to (story.js)
+const people = new People(game, town);
+game.cameraPos = () => camera.position;
 
 // backpack she wears around town
 const pack = new THREE.Group();
@@ -156,6 +160,7 @@ function enterTown(from) {
     camState.yaw = 0;
   }
   wagonPos.copy(girl.root.position);
+  people.onEnterTown();
   snapCamera();
   refreshHud();
 }
@@ -165,6 +170,7 @@ function snapCamera() {
   camState.pos.copy(camTargetPos());
   camera.position.copy(camState.pos);
   camera.lookAt(camState.target);
+  talkLook.copy(camState.target);
 }
 function camTargetPos() {
   const { yaw, dist, pitch, target } = camState;
@@ -173,6 +179,7 @@ function camTargetPos() {
 
 // ---------- town gameplay ----------
 const vel = new THREE.Vector3();
+const talkLook = new THREE.Vector3();
 let nearSpot = null;
 let fliers = [];
 const NEIGHBOURS = ['Mrs. Rivera', 'Grandpa Joe', 'Ms. Kim', 'Mr. Patel', 'Auntie Rose', 'Mr. Bloom', 'Mrs. Okafor', 'Ms. Lane'];
@@ -207,6 +214,8 @@ function give(ids, from, { quiet = false } = {}) {
 
 function useSpot(s) {
   unlockAudio();
+  if (game.talking) return;
+  if (s.kind === 'talk') { people.talk(s.npc); return; }
   if (s.kind === 'door') { goTo(s.target); return; }
   if (!s.ready) return;
   const n = s.kind === 'closet' ? (Math.random() < 0.5 ? 2 : 1) : 1 + (Math.random() < 0.3 ? 1 : 0);
@@ -237,6 +246,8 @@ const arrow = new THREE.Group();
 function currentGoal() {
   const g = state.goals;
   const nearestLoot = () => town.spots.filter((s) => s.kind !== 'door' && s.ready).sort((a, b) => a.pos.distanceTo(girl.root.position) - b.pos.distanceTo(girl.root.position))[0]?.pos;
+  const story = people.goal();
+  if (story) return story.target === 'loot' ? { text: story.text, target: nearestLoot() } : story;
   if (g.found < 3) return { text: `Find treasures in bins & closets (${Math.min(g.found, 3)}/3)`, target: nearestLoot() };
   if (g.sewn < 1) return { text: 'Take them to the Workshop and make something', target: town.workshopDoor };
   if (g.shows < 1) return { text: 'Show off your look at the Starlight Runway', target: town.runwayDoor };
@@ -249,7 +260,7 @@ function updateTown(dt, t) {
   // camera controls
   camState.yaw -= input.takeCam();
   camState.dist = THREE.MathUtils.clamp(camState.dist + input.takeZoom(), 6, 17);
-  const ax = input.axis();
+  const ax = game.talking ? { x: 0, y: 0 } : input.axis();
   const fwd = new THREE.Vector3(-Math.sin(camState.yaw), 0, -Math.cos(camState.yaw));
   const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
   const want = new THREE.Vector3().addScaledVector(right, ax.x).addScaledVector(fwd, -ax.y);
@@ -273,11 +284,20 @@ function updateTown(dt, t) {
   pack.visible = !state.outfit.back;
   // camera follow
   camState.target.lerp(new THREE.Vector3(p.x, 1.1, p.z), 1 - Math.exp(-dt * 8));
-  camState.pos.lerp(camTargetPos(), 1 - Math.exp(-dt * 6));
+  const shot = people.shot();
+  if (shot) {
+    // during a conversation the camera swings round to frame both of them
+    camState.pos.lerp(shot.pos, 1 - Math.exp(-dt * 3));
+    talkLook.lerp(shot.target, 1 - Math.exp(-dt * 3));
+  } else {
+    camState.pos.lerp(camTargetPos(), 1 - Math.exp(-dt * 6));
+    talkLook.lerp(camState.target, 1 - Math.exp(-dt * 6));
+  }
   camera.position.copy(camState.pos);
-  camera.lookAt(camState.target);
+  camera.lookAt(talkLook);
   town.followShadow(p);
   town.update(dt, t);
+  people.update(dt, t);
   // wagon trails behind
   if (state.wagon) {
     const back = new THREE.Vector3(Math.sin(girl.root.rotation.y), 0, Math.cos(girl.root.rotation.y)).multiplyScalar(-1.3).add(p);
@@ -311,7 +331,7 @@ function updateTown(dt, t) {
   fliers = fliers.filter((f) => f.t < 1);
   // nearest interactable
   let best = null, bd = 1e9;
-  for (const s of town.spots) {
+  for (const s of game.talking ? [] : [...town.spots, ...people.spots]) {
     const d = Math.hypot(s.pos.x - p.x, s.pos.z - p.z);
     if (d < s.r && d < bd && (s.kind === 'door' || s.ready)) { best = s; bd = d; }
   }
@@ -414,7 +434,7 @@ function frame() {
   if (slowFrames > 90 && pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); resize(); slowFrames = 0; }
   if (fastFrames > 600 && pixelRatio < Math.min(window.devicePixelRatio || 1, 2)) { pixelRatio = Math.min(pixelRatio + 0.25, 2); renderer.setPixelRatio(pixelRatio); resize(); fastFrames = 0; }
 
-  input.enabled = game.mode === 'town';
+  input.enabled = game.mode === 'town' && !game.talking;
   if (game.mode === 'title') titleUpdate(dt, t);
   else if (game.mode === 'town') updateTown(dt, t);
   else places[game.mode].update(dt, t, camera, input);
@@ -425,10 +445,11 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
+people.makePortraits(renderer, env);
 startTitle();
 refreshHud();
 $('#loading').classList.add('gone');
 requestAnimationFrame(frame);
 
 // debug hooks for automated screenshots
-window.__fashionista = { game, state, goTo, girl, town, places, save };
+window.__fashionista = { game, state, goTo, girl, town, places, save, people };
