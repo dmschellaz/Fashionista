@@ -7,6 +7,7 @@ import { buildGround } from './env/ground.js';
 import { buildNature } from './env/nature.js';
 import { buildStreet } from './env/street.js';
 import { buildLife } from './env/life.js';
+import { plazaStone, stucco, surface } from './env/textures.js';
 
 const SKY_VERT = `varying vec3 vP; void main(){ vP = (modelMatrix*vec4(position,1.)).xyz; gl_Position = projectionMatrix*viewMatrix*vec4(vP,1.); }`;
 const SKY_FRAG = `uniform vec3 top; uniform vec3 mid; uniform vec3 bot; uniform vec3 sunDir; uniform float stars; varying vec3 vP;
@@ -40,19 +41,6 @@ export const sparkleTex = canvasTex(128, 128, (g, w) => {
   g.fillStyle = gr;
   g.beginPath(); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; const r = i % 2 ? 10 : 62; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.fill();
 });
-
-const plazaTex = canvasTex(512, 512, (g, w, h) => {
-  g.fillStyle = '#f3e7dc'; g.fillRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(190,160,150,.55)'; g.lineWidth = 3;
-  for (let r = 30; r < 360; r += 34) { g.beginPath(); g.arc(w / 2, h / 2, r, 0, 7); g.stroke(); }
-  for (let a = 0; a < 48; a++) { const an = (a / 48) * Math.PI * 2; g.beginPath(); g.moveTo(w / 2 + Math.cos(an) * 30, h / 2 + Math.sin(an) * 30); g.lineTo(w / 2 + Math.cos(an) * 360, h / 2 + Math.sin(an) * 360); g.stroke(); }
-  g.fillStyle = 'rgba(255,170,200,.35)';
-  for (let a = 0; a < 12; a++) { const an = (a / 12) * Math.PI * 2; g.beginPath(); g.arc(w / 2 + Math.cos(an) * 200, h / 2 + Math.sin(an) * 200, 14, 0, 7); g.fill(); }
-});
-
-function stripes(c1, c2, n = 8) {
-  return canvasTex(256, 64, (g, w, h) => { for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? c2 : c1; g.fillRect((i * w) / n, 0, w / n + 1, h); } });
-}
 
 export class Town {
   constructor(env) {
@@ -106,18 +94,19 @@ export class Town {
   buildGround() { buildGround(this); }
 
   buildPlaza() {
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 9.5, 0.2, 64), new THREE.MeshStandardMaterial({ map: plazaTex, roughness: 0.8 }));
+    const ps = plazaStone();
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 9.5, 0.2, 64), new THREE.MeshStandardMaterial({ map: ps.map, bumpMap: ps.bump, bumpScale: 2, roughness: 0.75 }));
     p.position.y = 0.08; p.receiveShadow = true; this.scene.add(p);
     // fountain
-    const stone = mat('#f6eef4', { roughness: 0.5 });
-    const pinkStone = mat('#ffc2da', { roughness: 0.5 });
+    const stone = surface('fstone', stucco('#f1ecee'), { scale: 0.7, roughness: 0.55, bumpScale: 1.5 });
+    const pinkStone = surface('fpink', stucco('#f4cfdc'), { scale: 0.7, roughness: 0.5, bumpScale: 1.5 });
     this.batch.addMesh(mesh(new THREE.TorusGeometry(3.2, 0.35, 16, 60).rotateX(Math.PI / 2), stone, 0, 0.55, 0));
     this.batch.addMesh(mesh(new THREE.CylinderGeometry(3.3, 3.4, 0.5, 48), pinkStone, 0, 0.3, 0));
     this.batch.addMesh(mesh(new THREE.CylinderGeometry(0.45, 0.7, 2.2, 24), stone, 0, 1.3, 0));
     this.batch.addMesh(mesh(new THREE.CylinderGeometry(1.4, 0.9, 0.3, 32), pinkStone, 0, 2.4, 0));
     this.batch.addMesh(mesh(new THREE.TorusGeometry(1.4, 0.12, 12, 40).rotateX(Math.PI / 2), stone, 0, 2.55, 0));
     this.batch.addMesh(mesh(new THREE.CylinderGeometry(0.18, 0.3, 0.9, 16), stone, 0, 2.95, 0));
-    const water = new THREE.MeshPhysicalMaterial({ color: '#7fd3ff', roughness: 0.05, transmission: 0, transparent: true, opacity: 0.85, clearcoat: 1, envMapIntensity: 1.5 });
+    const water = new THREE.MeshPhysicalMaterial({ color: '#4fb6dd', roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.88, clearcoat: 1, envMapIntensity: 1.6 });
     const w1 = mesh(new THREE.CylinderGeometry(3.05, 3.05, 0.05, 48), water, 0, 0.62, 0, { cast: false });
     const w2 = mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.05, 32), water, 0, 2.5, 0, { cast: false });
     this.scene.add(w1, w2);

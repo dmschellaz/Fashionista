@@ -5,6 +5,7 @@ import { ITEMS, STORE } from './data.js';
 import { state, save, capacity } from './state.js';
 import { sfx } from './audio.js';
 import { openPanel, closePanel, toast, swatch, esc } from './ui.js';
+import { detailStore } from './env/interiors.js';
 
 export class Store {
   constructor(game) {
@@ -52,6 +53,7 @@ export class Store {
     const spot = new THREE.SpotLight('#ffffff', 22, 14, 0.6, 0.6);
     spot.position.set(-1, 6.5, 6); spot.target.position.set(-1, 0.8, 1.5);
     s.add(spot, spot.target);
+    detailStore(s);
   }
 
   makeCat() {

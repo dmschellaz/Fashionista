@@ -32,3 +32,11 @@ Built with [Three.js](https://threejs.org/) and Vite. Everything (characters, bu
 | `src/store.js` | Button Box shop |
 | `src/runway.js` | Night runway show, judges and scoring |
 | `src/data.js` | Materials, clothes, store prices and judges (easy place to add more) |
+| `src/env/textures.js` | Painted surface textures with bump maps: brick, stucco, siding, shingles, pavers, asphalt, lawn, leaves |
+| `src/env/buildings.js` | Detailed buildings: windows with frames, shop fronts, cornices, porches, awnings, signs |
+| `src/env/ground.js` | Lawn, streets and lane markings, sidewalks, town edge and the city skyline |
+| `src/env/nature.js` | Trees, bushes, flower beds, the park pond and wind-swayed grass |
+| `src/env/street.js` | Street lights, parked cars, bus stop, hydrants, signs, bike racks, playground |
+| `src/env/sky.js` | Sky, clouds and the sky reflections used by glass, paint and water |
+| `src/env/life.js` | Birds, pigeons, butterflies, blossom petals and a hot-air balloon |
+| `src/env/interiors.js` | Extra detail inside the Workshop, Button Box and on the runway stage |

@@ -23,6 +23,19 @@ export function fbm(x, y, { oct = 4, freq = 8, s = 0 } = {}) {
   return sum / norm;
 }
 
+// Precomputed tileable noise fields (256x256), sampled instead of re-running fbm per pixel.
+const fields = new Map();
+function field(freq, s, oct = 4) {
+  const k = freq + ':' + s + ':' + oct;
+  if (!fields.has(k)) {
+    const f = new Float32Array(256 * 256);
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) f[y * 256 + x] = fbm(x / 256, y / 256, { freq, s, oct });
+    fields.set(k, f);
+  }
+  return fields.get(k);
+}
+const sample = (f, u, v) => f[((((v * 256) | 0) & 255) << 8) | (((u * 256) | 0) & 255)];
+
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', { willReadFrequently: true })]; }
 
 function toTex(c, { srgb = true, repeat = 1 } = {}) {
@@ -37,9 +50,10 @@ function toTex(c, { srgb = true, repeat = 1 } = {}) {
 
 // Overlay per-pixel noise onto a canvas (grit, grime, variation).
 function grain(g, w, h, amount = 0.08, { freq = 16, s = 3, dark = 1 } = {}) {
+  const nf = field(freq, s, 3);
   const img = g.getImageData(0, 0, w, h); const d = img.data;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const n = (fbm(x / w, y / h, { freq, s, oct: 3 }) - 0.5) * 2 * amount * 255 + (Math.random() - 0.5) * amount * 120;
+    const n = (sample(nf, x / w, y / h) - 0.5) * 2 * amount * 255 + (Math.random() - 0.5) * amount * 120;
     const i = (y * w + x) * 4;
     d[i] += n * dark; d[i + 1] += n * dark; d[i + 2] += n * dark;
   }
@@ -82,7 +96,8 @@ export const stucco = (base = '#f3ece4') => once('stucco' + base, () => pair(256
   g.fillStyle = base; g.fillRect(0, 0, w, h);
   grain(g, w, h, 0.035, { freq: 8 });
   const img = b.getImageData(0, 0, w, h); const d = img.data;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = 128 + (fbm(x / w, y / h, { freq: 16, s: 9 }) - 0.5) * 120 + (Math.random() - 0.5) * 30; const i = (y * w + x) * 4; d[i] = d[i + 1] = d[i + 2] = v; }
+  const nf = field(16, 9);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = 128 + (sample(nf, x / w, y / h) - 0.5) * 120 + (Math.random() - 0.5) * 30; const i = (y * w + x) * 4; d[i] = d[i + 1] = d[i + 2] = v; }
   b.putImageData(img, 0, 0);
 }));
 
@@ -137,8 +152,9 @@ export const pavers = () => once('pavers', () => pair(512, 512, (g, b, w, h) => 
 export const asphalt = () => once('asphalt', () => pair(512, 512, (g, b, w, h) => {
   const img = g.createImageData(w, h); const d = img.data;
   const bimg = b.createImageData(w, h); const bd = bimg.data;
+  const af = field(6, 11);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const n = fbm(x / w, y / h, { freq: 6, s: 11 });
+    const n = sample(af, x / w, y / h);
     const speck = Math.random();
     let v = 78 + (n - 0.5) * 26 + (speck > 0.93 ? 30 : speck < 0.05 ? -16 : 0);
     const i = (y * w + x) * 4;
@@ -158,11 +174,12 @@ export const asphalt = () => once('asphalt', () => pair(512, 512, (g, b, w, h) =
 
 // Grass ground with clover patches and soil peeking through, 512px = 6m
 export const lawn = () => once('lawn', () => pair(512, 512, (g, b, w, h) => {
+  const lf1 = field(4, 21), lf2 = field(32, 23, 2);
   const img = g.createImageData(w, h); const d = img.data;
   const bimg = b.createImageData(w, h); const bd = bimg.data;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const n = fbm(x / w, y / h, { freq: 4, s: 21 });
-    const n2 = fbm(x / w, y / h, { freq: 32, s: 23, oct: 2 });
+    const n = sample(lf1, x / w, y / h);
+    const n2 = sample(lf2, x / w, y / h);
     const blade = Math.random();
     const i = (y * w + x) * 4;
     const k = 0.82 + (n - 0.5) * 0.5 + (n2 - 0.5) * 0.25 + (blade - 0.5) * 0.18;
@@ -297,3 +314,28 @@ export const leaves = () => once('leaves', () => pair(256, 256, (g, b, w, h) => 
     }
   }
 }));
+
+// Circular plaza: rings of granite setts radiating from the fountain, with bump.
+export const plazaStone = () => once('plaza', () => pair(1024, 1024, (g, b, w, h) => {
+  g.fillStyle = '#b9b1b4'; g.fillRect(0, 0, w, h);
+  b.fillStyle = '#202020'; b.fillRect(0, 0, w, h);
+  const cx = w / 2, cy = h / 2;
+  const ringW = 30;
+  for (let r = 40, ring = 0; r < w / 2 + 40; r += ringW, ring++) {
+    const n = Math.max(8, Math.round((2 * Math.PI * (r + ringW / 2)) / 46));
+    const off = ring % 2 ? 0.5 : 0;
+    for (let i = 0; i < n; i++) {
+      const a0 = ((i + off) / n) * Math.PI * 2, a1 = ((i + off + 1) / n) * Math.PI * 2;
+      const accent = ring % 6 === 3;
+      const base = accent ? '#e9c9d2' : '#e8e3e4';
+      for (const [ctx, fill] of [[g, hsl(base, sr(-0.05, 0.03), sr(-0.03, 0.03))], [b, `rgb(${190 + sr(-25, 25) | 0},${190 | 0},${190 | 0})`]]) {
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r + ringW - 2, a0 + 0.012, a1 - 0.012);
+        ctx.arc(cx, cy, r + 2, a1 - 0.012, a0 + 0.012, true);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+  }
+  grain(g, w, h, 0.04, { freq: 32 });
+}, { repeat: 1 }));
