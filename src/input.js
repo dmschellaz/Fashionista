@@ -1,5 +1,6 @@
 // Touch first controls: a floating joystick on the left half of the screen,
-// drag on the right half to turn the camera, pinch to zoom. Keyboard works too.
+// drag on the right half to turn the camera (sideways) and tilt it (up/down: down to the
+// floor or up to the sky), pinch or mouse wheel to zoom. Keyboard works too.
 export class Input {
   constructor(el, stickEl, knobEl) {
     this.el = el;
@@ -9,6 +10,7 @@ export class Input {
     this.keys = new Set();
     this.camDelta = 0;
     this.zoomDelta = 0;
+    this.tiltDelta = 0;
     this.enabled = true;
     this.stick = null;
     this.look = new Map();
@@ -58,7 +60,7 @@ export class Input {
         return;
       }
       this.camDelta += (e.clientX - p.x) * 0.008;
-      this.zoomDelta += (e.clientY - p.y) * 0.004;
+      this.tiltDelta += (e.clientY - p.y) * 0.006;
       p.x = e.clientX; p.y = e.clientY;
     }
   }
@@ -86,4 +88,14 @@ export class Input {
 
   takeCam() { const v = this.camDelta; this.camDelta = 0; return v; }
   takeZoom() { const v = this.zoomDelta; this.zoomDelta = 0; return v; }
+  takeTilt() { const v = this.tiltDelta; this.tiltDelta = 0; return v; }
+
+  // Held keys for the camera: R/F tilt up/down, +/- zoom. Call once per frame.
+  camKeys(dt) {
+    const k = this.keys;
+    if (k.has('r') || k.has('pageup')) this.tiltDelta -= dt * 1.4;
+    if (k.has('f') || k.has('pagedown')) this.tiltDelta += dt * 1.4;
+    if (k.has('=') || k.has('+')) this.zoomDelta -= dt * 10;
+    if (k.has('-') || k.has('_')) this.zoomDelta += dt * 10;
+  }
 }
