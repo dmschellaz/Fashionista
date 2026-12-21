@@ -4,6 +4,8 @@ A 3D fashion design game for the browser, made for playing on an iPad.
 
 Walk around a pastel town, find fabric and trims in recycling bins, neighbours' closets and little bundles on the ground, carry them in your backpack (or a wagon), then sew and glue outfits in the Workshop. Buy special fabric and ribbon at Button Box with sparkles, and show your look on the Starlight Runway at night, where three animal judges hold up score cards.
 
+The town is full of people to meet. Nana Pearl on the fountain bench starts a story: find treasures, sew a superhero cape for Leo the skater, find Poppy's lost puppy Biscuit, try Mr. Bo's shop, walk in Coco the Poodle's night show, and become the town's Star Designer. A gold **!** over someone's head means they have something to tell you, a pink **♥** means they'd love a material from your backpack.
+
 ## Play
 
 - **iPad / touch:** drag on the left half of the screen to walk, drag on the right half to look around, pinch to zoom, tap the big pink button to search or go inside.
@@ -34,3 +36,6 @@ Built with [Three.js](https://threejs.org/) and Vite. Everything (characters, bu
 | `src/runway.js` | Night runway show, judges and scoring |
 | `src/map.js` | Town map (Map button or M key) and directions: tap a place, then follow the glowing arrows. Other modules can add places with `game.map.addPlace(...)` |
 | `src/data.js` | Materials, clothes, store prices and judges (easy place to add more) |
+| `src/story.js` | The townspeople, where they stand or walk, and everything they say: the main story and side wishes |
+| `src/people.js` | How the townspeople and Biscuit the puppy are built and animated |
+| `src/dialogue.js` | The talk box: portrait, typed-out words, big choice buttons (`talk.css` styles it) |
