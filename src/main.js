@@ -17,6 +17,7 @@ import { ITEMS, lootFor } from './data.js';
 import { unlockAudio, sfx, setMuted, audio, setMusicTrack, TRACKS } from './audio.js';
 import { $, toast, swatch, bagCounts, openPanel, closePanel, esc } from './ui.js';
 import { rbox, mat, mesh, pick, rand, damp } from './util.js';
+import { MapView } from './map.js';
 
 load();
 
@@ -122,6 +123,7 @@ let busy = false;
 function goTo(mode) {
   if (busy) return;
   busy = true;
+  mapView.close();
   const fade = $('#fade');
   fade.classList.toggle('night', mode === 'runway');
   fade.classList.add('on');
@@ -169,12 +171,22 @@ function snapCamera() {
   camState.target.copy(girl.root.position).add(new THREE.Vector3(0, 1.1, 0));
   camState.pos.copy(camTargetPos());
   camera.position.copy(camState.pos);
-  camera.lookAt(camState.target);
-  talkLook.copy(camState.target);
+  camera.lookAt(camLookAt());
+  talkLook.copy(camLookAt());
 }
+// pitch runs from CAM_SKY (camera down at the floor, looking up at the sky) to CAM_TOP
+// (high above, looking down at the ground). Below CAM_LOW the camera stops dropping and
+// tilts its gaze upward instead, so it never goes under the street.
+const CAM_SKY = -0.62, CAM_LOW = -0.06, CAM_TOP = 1.45;
 function camTargetPos() {
-  const { yaw, dist, pitch, target } = camState;
-  return new THREE.Vector3(target.x + Math.sin(yaw) * Math.cos(pitch) * dist, target.y + Math.sin(pitch) * dist, target.z + Math.cos(yaw) * Math.cos(pitch) * dist);
+  const { yaw, dist, target } = camState;
+  const pitch = Math.max(camState.pitch, CAM_LOW);
+  const y = Math.max(0.22, target.y + Math.sin(pitch) * dist);
+  return new THREE.Vector3(target.x + Math.sin(yaw) * Math.cos(pitch) * dist, y, target.z + Math.cos(yaw) * Math.cos(pitch) * dist);
+}
+function camLookAt() {
+  const up = Math.max(0, CAM_LOW - camState.pitch) * 1.6; // radians of extra upward gaze
+  return camState.target.clone().setY(camState.target.y + Math.tan(Math.min(up, 1.2)) * camState.dist);
 }
 
 // ---------- town gameplay ----------
@@ -243,6 +255,11 @@ const arrow = new THREE.Group();
   town.scene.add(arrow);
 }
 
+// town map + directions (see map.js)
+const mapView = new MapView({ renderer, town, girl, hide: () => [girl.root, wagon, arrow] });
+game.map = mapView;
+people.addMapPins(mapView);
+
 function currentGoal() {
   const g = state.goals;
   const nearestLoot = () => town.spots.filter((s) => s.kind !== 'door' && s.ready).sort((a, b) => a.pos.distanceTo(girl.root.position) - b.pos.distanceTo(girl.root.position))[0]?.pos;
@@ -258,8 +275,10 @@ function currentGoal() {
 
 function updateTown(dt, t) {
   // camera controls
+  input.camKeys(dt);
   camState.yaw -= input.takeCam();
-  camState.dist = THREE.MathUtils.clamp(camState.dist + input.takeZoom(), 6, 17);
+  camState.dist = THREE.MathUtils.clamp(camState.dist + input.takeZoom(), 3.5, 24);
+  camState.pitch = THREE.MathUtils.clamp(camState.pitch + input.takeTilt(), CAM_SKY, CAM_TOP);
   const ax = game.talking ? { x: 0, y: 0 } : input.axis();
   const fwd = new THREE.Vector3(-Math.sin(camState.yaw), 0, -Math.cos(camState.yaw));
   const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
@@ -291,7 +310,7 @@ function updateTown(dt, t) {
     talkLook.lerp(shot.target, 1 - Math.exp(-dt * 3));
   } else {
     camState.pos.lerp(camTargetPos(), 1 - Math.exp(-dt * 6));
-    talkLook.lerp(camState.target, 1 - Math.exp(-dt * 6));
+    talkLook.lerp(camLookAt(), 1 - Math.exp(-dt * 6));
   }
   camera.position.copy(camState.pos);
   camera.lookAt(talkLook);
@@ -344,7 +363,8 @@ function updateTown(dt, t) {
   // goal + arrow
   const goal = currentGoal();
   if ($('#goal span').textContent !== goal.text) $('#goal span').textContent = goal.text;
-  if (goal.target && goal.target.distanceTo(p) > 3.5) {
+  mapView.update(dt, t, p);
+  if (!mapView.active && goal.target && goal.target.distanceTo(p) > 3.5) {
     arrow.visible = true;
     arrow.position.x = p.x; arrow.position.z = p.z;
     arrow.rotation.y = Math.atan2(goal.target.x - p.x, goal.target.z - p.z);
@@ -434,7 +454,8 @@ function frame() {
   if (slowFrames > 90 && pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); resize(); slowFrames = 0; }
   if (fastFrames > 600 && pixelRatio < Math.min(window.devicePixelRatio || 1, 2)) { pixelRatio = Math.min(pixelRatio + 0.25, 2); renderer.setPixelRatio(pixelRatio); resize(); fastFrames = 0; }
 
-  input.enabled = game.mode === 'town' && !game.talking;
+  input.enabled = game.mode === 'town' && !mapView.isOpen && !game.talking;
+  if (game.mode !== 'town') input.takeTilt();
   if (game.mode === 'title') titleUpdate(dt, t);
   else if (game.mode === 'town') updateTown(dt, t);
   else places[game.mode].update(dt, t, camera, input);

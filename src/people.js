@@ -368,7 +368,7 @@ export function bubbleTexture(sym) {
   g.beginPath(); g.arc(64, 56, 44, 0, Math.PI * 2); g.fill();
   g.beginPath(); g.moveTo(50, 92); g.lineTo(64, 116); g.lineTo(78, 92); g.fill();
   g.shadowColor = 'transparent';
-  g.fillStyle = sym === '…' ? '#7a5cff' : '#ffffff';
+  g.fillStyle = sym === '…' ? '#7a5cff' : sym === '♥' ? '#ff5fa2' : '#ffffff';
   g.font = `700 ${sym === '…' ? 64 : 64}px Fredoka, system-ui, sans-serif`;
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(sym, 64, sym === '…' ? 50 : 60);

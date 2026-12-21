@@ -126,6 +126,14 @@ export class People {
     this.npcs.biscuit.root.position.set(p.x + 1.2, 0, p.z + 0.9);
   }
 
+  // pins on the town map so you can tap a person and walk to them
+  addMapPins(map) {
+    const icons = { nana: '👵', leo: '🛹', poppy: '🌷', biscuit: '🐶', bo: '🧷', coco: '🐩', joe: '🌻', mo: '✉️' };
+    for (const n of Object.values(this.npcs)) {
+      map.addPlace({ id: 'npc-' + n.id, name: n.name, icon: icons[n.id] || '🙂', color: n.color, pos: () => n.root.position, desc: n.role });
+    }
+  }
+
   onEnterTown() {
     // a following puppy comes back out with you
     if (state.story.dogFollow) {
