@@ -1,8 +1,24 @@
 /* ---------- map button + route pill (HUD) ---------- */
-.mapbtn { padding: 8px 18px 8px 14px; min-height: 54px; font-weight: 600; }
-.mapbtn svg { width: 26px; height: 26px; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.mapbtn svg path:first-child { fill: #bfe6ff; }
+/* Big round map button: always on screen in town, easy for small fingers on iPad */
+.mapbtn {
+  position: absolute; right: calc(18px + var(--sar)); top: calc(92px + var(--sat)); width: 96px; height: 96px; border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0;
+  color: #fff; font-size: 17px; font-weight: 800; letter-spacing: 0.02em; text-shadow: 0 1px 2px rgba(20, 60, 120, 0.45);
+  background: radial-gradient(circle at 30% 25%, #9ee3ff, #3aa6ff 55%, #2a7be8);
+  box-shadow: 0 14px 30px -10px rgba(30, 100, 220, 0.75), inset 0 3px 0 rgba(255, 255, 255, 0.45), 0 0 0 4px rgba(255, 255, 255, 0.85);
+  transition: transform 0.15s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.mapbtn:active { transform: scale(0.92); }
+.mapbtn svg { width: 42px; height: 42px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 1px rgba(20, 60, 120, 0.4)); }
+.mapbtn svg path:first-child { fill: rgba(255, 255, 255, 0.28); }
+.mapbtn svg circle { fill: #ff5fa8; stroke: #fff; stroke-width: 1.4; }
 body:not([data-mode='town']) #mapbtn, body:not([data-mode='town']) #routepill { display: none; }
+@media (max-width: 700px) {
+  .mapbtn { position: fixed; top: auto; right: auto; left: calc(14px + var(--sal)); bottom: calc(18px + var(--sab)); width: 80px; height: 80px; font-size: 15px; }
+  .mapbtn svg { width: 34px; height: 34px; }
+}
+
+#routepill { display: none; }
 @media (max-width: 700px) {
   .mapbtn { position: fixed; left: calc(14px + var(--sal)); bottom: calc(18px + var(--sab)); min-height: 60px; }
   .mapbtn b { display: none; }

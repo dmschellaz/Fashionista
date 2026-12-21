@@ -1,5 +1,5 @@
 // Town map and directions.
-// Open the map (button top right, or M), tap a place, press "Let's go!" and a glowing
+// Open the map (big round button on the right edge, or M), tap a place, press "Let's go!" and a glowing
 // trail of arrows on the ground leads the way, with a light beacon over the destination
 // and a distance counter at the bottom of the screen.
 //
@@ -241,11 +241,10 @@ export class MapView {
   buildUi() {
     const btn = document.createElement('button');
     btn.id = 'mapbtn';
-    btn.className = 'pill mapbtn';
+    btn.className = 'mapbtn';
     btn.setAttribute('aria-label', 'Open the town map');
-    btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg><b>Map</b>';
-    const tr = document.querySelector('#hud .tr');
-    tr.insertBefore(btn, tr.firstChild);
+    btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/><circle cx="17" cy="9" r="2.2"/></svg><b>Map</b>';
+    $('#hud').appendChild(btn);
     btn.onclick = () => { unlockAudio(); this.open(); };
 
     const pill = document.createElement('div');
