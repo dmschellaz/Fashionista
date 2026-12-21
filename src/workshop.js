@@ -6,6 +6,7 @@ import { state, save } from './state.js';
 import { sfx } from './audio.js';
 import { openPanel, closePanel, toast, swatch, pieceIcon, bagCounts, esc } from './ui.js';
 import { sparkleTex } from './town.js';
+import { detailWorkshop } from './env/interiors.js';
 
 const INKS = ['#ffffff', '#2b2140', '#ff6fae', '#ffd23f', '#4fb3ff', '#3cc9a3', '#b38cff', '#ff5d6c'];
 const SLOT_NAMES = { top: 'Tops', bottom: 'Bottoms', dress: 'Dresses', back: 'Capes & wings', head: 'Hair & hats', shoes: 'Shoes' };
@@ -78,6 +79,7 @@ export class Workshop {
     }
     stringLights(s, new THREE.Vector3(-9, 6.5, -6.3), new THREE.Vector3(9, 6.5, -6.3), 18, 0.8);
     stringLights(s, new THREE.Vector3(-9, 6.8, -2), new THREE.Vector3(9, 6.8, 3), 18, 1.0);
+    detailWorkshop(s);
     // warm fill light at the girl
     const spot = new THREE.SpotLight('#ffffff', 25, 14, 0.5, 0.6);
     spot.position.set(0, 6.5, 5); spot.target.position.set(0, 0.8, 0.8);

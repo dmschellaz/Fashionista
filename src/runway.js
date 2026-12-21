@@ -5,6 +5,7 @@ import { state, save } from './state.js';
 import { sfx, music } from './audio.js';
 import { openPanel, closePanel, esc } from './ui.js';
 import { makeSky, sparkleTex, glowTex } from './town.js';
+import { detailRunway } from './env/interiors.js';
 
 const hueOf = (hex) => { const h = {}; new THREE.Color(hex).getHSL(h); return h; };
 
@@ -159,6 +160,7 @@ export class Runway {
     this.conf.frustumCulled = false;
     s.add(this.conf);
     // camera flashes
+    this.envUpdate = detailRunway(s);
     this.flashes = [];
     for (let i = 0; i < 6; i++) { const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkleTex, color: '#ffffff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); f.visible = false; s.add(f); this.flashes.push({ f, life: 0 }); }
   }
@@ -248,6 +250,7 @@ export class Runway {
 
   update(dt, t, cam, input) {
     input.takeCam(); input.takeZoom();
+    this.envUpdate?.(dt, t);
     this.t += dt;
     const g = this.game.girl;
     const T = this.t;

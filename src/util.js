@@ -30,6 +30,21 @@ export function mesh(geo, material, x = 0, y = 0, z = 0, { cast = true, receive 
   return m;
 }
 
+// Box-projected UVs from world position, so brick, siding and paving keep the
+// same real-world size on every wall they are merged onto. scale = repeats per metre.
+export function worldUV(g, scale = 0.5) {
+  const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const nx = Math.abs(n.getX(i)), ny = Math.abs(n.getY(i)), nz = Math.abs(n.getZ(i));
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    if (ny > nx && ny > nz) uv.setXY(i, x * scale, z * scale);
+    else if (nx > nz) uv.setXY(i, z * scale * Math.sign(n.getX(i) || 1), y * scale);
+    else uv.setXY(i, x * -scale * Math.sign(n.getZ(i) || 1) * -1, y * scale);
+  }
+  uv.needsUpdate = true;
+  return g;
+}
+
 // Collects many static meshes and merges them per material: far fewer draw calls on iPad.
 export class StaticBatcher {
   constructor() { this.groups = new Map(); }
@@ -38,8 +53,11 @@ export class StaticBatcher {
     if (!this.groups.has(key)) this.groups.set(key, { material, cast, receive, geos: [] });
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     g.applyMatrix4(matrix);
-    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
+    const keep = material.vertexColors ? ['position', 'normal', 'uv', 'color'] : ['position', 'normal', 'uv'];
+    for (const name of Object.keys(g.attributes)) if (!keep.includes(name)) g.deleteAttribute(name);
+    if (material.vertexColors && !g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    if (material.userData.worldUV) worldUV(g, material.userData.worldUV);
     this.groups.get(key).geos.push(g);
   }
   addMesh(m) {
